@@ -1,0 +1,126 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>100X Voice Bot - Stage 1</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: Arial, system-ui, -apple-system; max-width:720px; margin:40px auto; padding:0 16px; }
+    button { padding:12px 18px; font-size:16px; margin:8px 4px; }
+    #transcript { margin-top:12px; min-height:48px; border:1px solid #ddd; padding:12px; border-radius:8px; }
+    audio { margin-top:12px; width:100%; }
+    .hint { color:#666; font-size:14px; margin-top:6px; }
+  </style>
+</head>
+<body>
+  <h1>🎤 100X Voice Bot — Demo</h1>
+  <p>Click <b>Start</b> and ask one of the interview questions (e.g. "What's your #1 superpower?"). Works best in Chrome/Edge.</p>
+
+  <div>
+    <button id="startBtn">Start Recording (Speech → AI)</button>
+    <button id="stopBtn" disabled>Stop</button>
+    <button id="playSample">Play Sample Answers</button>
+  </div>
+
+  <div id="transcript" aria-live="polite">Transcript will appear here.</div>
+  <div class="hint">If your browser doesn't support speech recognition, type your question below and click Send.</div>
+
+  <textarea id="manualText" rows="3" style="width:100%; margin-top:8px;" placeholder="Or type your question here..."></textarea>
+  <div>
+    <button id="sendText">Send Text</button>
+  </div>
+
+  <audio id="player" controls></audio>
+
+  <script>
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const transcriptDiv = document.getElementById("transcript");
+    const player = document.getElementById("player");
+    const sendTextBtn = document.getElementById("sendText");
+    const manualText = document.getElementById("manualText");
+    const playSample = document.getElementById("playSample");
+
+    let recognition;
+    if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+      transcriptDiv.textContent = "SpeechRecognition not supported in this browser. Please type your question below.";
+    } else {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      recognition = new SR();
+      recognition.lang = 'en-US';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onresult = (event) => {
+        const text = event.results[0][0].transcript;
+        transcriptDiv.textContent = text;
+        sendToServer(text);
+      };
+
+      recognition.onerror = (e) => {
+        console.error("Recognition error", e);
+        transcriptDiv.textContent = "Error with speech recognition: " + e.error;
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+      };
+    }
+
+    startBtn.onclick = () => {
+      if (recognition) {
+        transcriptDiv.textContent = "Listening... Speak now.";
+        recognition.start();
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+      } else {
+        transcriptDiv.textContent = "SpeechRecognition not available; please type your question.";
+      }
+    };
+
+    stopBtn.onclick = () => {
+      if (recognition) {
+        recognition.stop();
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+      }
+    };
+
+    sendTextBtn.onclick = () => {
+      const txt = manualText.value.trim();
+      if (!txt) return alert("Please type a question.");
+      transcriptDiv.textContent = txt;
+      sendToServer(txt);
+    };
+
+    playSample.onclick = () => {
+      const samples = [
+        "What should we know about your life story in a few sentences?",
+        "What's your number one superpower?",
+        "What are the top three areas you'd like to grow in?",
+        "What misconception do your coworkers have about you?",
+        "How do you push your boundaries and limits?"
+      ];
+      const q = samples[Math.floor(Math.random()*samples.length)];
+      transcriptDiv.textContent = q;
+      sendToServer(q);
+    };
+
+    async function sendToServer(text) {
+      player.src = "";
+      const res = await fetch("/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text })
+      });
+      if (!res.ok) {
+        const err = await res.text();
+        transcriptDiv.textContent = "Server error: " + err;
+        return;
+      }
+      const data = await res.json();
+      transcriptDiv.textContent = data.reply;
+      player.src = data.audio;
+      player.play();
+    }
+  </script>
+</body>
+</html>
